@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.ceil
+import androidx.compose.ui.viewinterop.AndroidView
 
 private val Bg = Color(0xFF090711)
 private val Panel = Color(0xFF171326)
@@ -53,17 +56,15 @@ private data class ToolEntry(val name: String, val icon: ImageVector, val tab: I
 @Composable
 private fun ExpectApp() {
     val tabs = listOf(
-        Tab("首页", Icons.Default.Home), Tab("数据", Icons.Default.Analytics),
-        Tab("数据库", Icons.Default.Storage), Tab("资讯", Icons.Default.Feed), Tab("我的", Icons.Default.Person)
+        Tab("首页", Icons.Default.Home), Tab("数据", Icons.Default.Tune),
+        Tab("数据库", Icons.Default.Storage), Tab("皮肤", Icons.Default.Checkroom),
+        Tab("资讯", Icons.Default.Feed), Tab("我的", Icons.Default.Person)
     )
     var selected by remember { mutableIntStateOf(0) }
     var dbSection by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("expect_data", Context.MODE_PRIVATE) }
     var region by remember { mutableStateOf(prefs.getString("region", "KR / JP") ?: "KR / JP") }
-    var kd by remember { mutableStateOf(prefs.getString("kd", "3.72") ?: "3.72") }
-    var winRate by remember { mutableStateOf(prefs.getString("win_rate", "56.8") ?: "56.8") }
-    var damage by remember { mutableStateOf(prefs.getString("damage", "892") ?: "892") }
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Bg, surface = Panel)) {
       CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = FontFamily.SansSerif)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -80,14 +81,11 @@ private fun ExpectApp() {
             Column(Modifier.fillMaxSize().padding(padding).background(Bg)) {
                 when (selected) {
                     0 -> HomeScreen(region, { region = it; prefs.edit().putString("region", it).apply() },
-                        kd, winRate, damage) { tab, section -> selected = tab; dbSection = section }
-                    1 -> StatsScreen(prefs, kd, winRate, damage) { k, w, d ->
-                        kd = k; winRate = w; damage = d
-                        prefs.edit().putString("kd", k).putString("win_rate", w)
-                            .putString("damage", d).apply()
-                    }
+                        prefs) { tab, section -> selected = tab; dbSection = section }
+                    1 -> StatsScreen(prefs)
                     2 -> DatabaseScreen(dbSection) { dbSection = it }
-                    3 -> NewsScreen()
+                    3 -> SkinsScreen()
+                    4 -> NewsScreen()
                     else -> ProfileScreen()
                 }
             }
@@ -108,8 +106,8 @@ private fun Header(subtitle: String) {
 }
 
 @Composable
-private fun HomeScreen(region: String, onRegion: (String) -> Unit, kd: String,
-    winRate: String, damage: String, onNavigate: (Int, Int) -> Unit) {
+private fun HomeScreen(region: String, onRegion: (String) -> Unit,
+    prefs: SharedPreferences, onNavigate: (Int, Int) -> Unit) {
     Header("GLOBAL INTELLIGENCE")
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38205A), Color(0xFF171326), Color(0xFF102A3B))), RoundedCornerShape(22.dp)).padding(16.dp)) {
@@ -123,12 +121,12 @@ private fun HomeScreen(region: String, onRegion: (String) -> Unit, kd: String,
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("数据驾驶舱", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("灵敏度概览", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("KD", kd, "本赛季", Modifier.weight(1f))
-            MetricCard("胜率", "$winRate%", "个人记录", Modifier.weight(1f))
-            MetricCard("场均伤害", damage, "手动记录", Modifier.weight(1f))
+            MetricCard("红点陀螺仪", prefs.getString("sens_red", "330") ?: "330", "开镜", Modifier.weight(1f))
+            MetricCard("4倍陀螺仪", prefs.getString("sens_4x", "230") ?: "230", "开镜", Modifier.weight(1f))
+            MetricCard("8倍陀螺仪", prefs.getString("sens_8x", "90") ?: "90", "开镜", Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Text("战术工具箱", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -136,7 +134,7 @@ private fun HomeScreen(region: String, onRegion: (String) -> Unit, kd: String,
         val tools = listOf(
             ToolEntry("枪械数据库", Icons.Default.GpsFixed, 2, 0), ToolEntry("地图攻略", Icons.Default.Map, 2, 1),
             ToolEntry("灵敏度管理", Icons.Default.Tune, 1, 0), ToolEntry("载具资料", Icons.Default.DirectionsCar, 2, 2),
-            ToolEntry("装备百科", Icons.Default.Shield, 2, 3), ToolEntry("赛季档案", Icons.Default.EmojiEvents, 1, 0))
+            ToolEntry("装备百科", Icons.Default.Shield, 2, 3), ToolEntry("皮肤库", Icons.Default.Checkroom, 3, 0))
         tools.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { tool -> ToolCard(tool.name, tool.icon, Modifier.weight(1f)) { onNavigate(tool.tab, tool.section) } }
@@ -146,7 +144,7 @@ private fun HomeScreen(region: String, onRegion: (String) -> Unit, kd: String,
         }
         InfoCard("全球版本支持", "国际服 · KR · VN · TW · BGMI · 和平精英", "版本资料分区管理，避免不同地区参数混用。")
         Spacer(Modifier.height(20.dp))
-        Text("提示：枪械数值与装备参数为参考值，以游戏内为准；战绩在数据页录入保存。", color = Muted, fontSize = 11.sp)
+        Text("提示：枪械数值与装备参数为参考值，以游戏内为准；皮肤库数据来自 MadTamizha，联网加载。", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -205,35 +203,10 @@ private fun Page(title: String, subtitle: String, content: @Composable ColumnSco
 }
 
 @Composable
-private fun StatsScreen(prefs: SharedPreferences, kd: String, winRate: String, damage: String,
-    onSave: (String, String, String) -> Unit) = Page("玩家数据中心", "PLAYER ANALYTICS") {
-    var kdInput by remember(kd) { mutableStateOf(kd) }
-    var winInput by remember(winRate) { mutableStateOf(winRate) }
-    var damageInput by remember(damage) { mutableStateOf(damage) }
-    var saved by remember { mutableStateOf(false) }
-    InfoCard("赛季概览", "KD $kd     胜率 $winRate%", "在下方录入你的真实战绩，保存后同步到首页驾驶舱。")
-    Spacer(Modifier.height(14.dp))
-    OutlinedTextField(kdInput, { kdInput = it; saved = false }, label = { Text("KD") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(10.dp))
-    OutlinedTextField(winInput, { winInput = it; saved = false }, label = { Text("胜率 %") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(10.dp))
-    OutlinedTextField(damageInput, { damageInput = it; saved = false }, label = { Text("场均伤害") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(12.dp))
-    Button(onClick = {
-        onSave(kdInput.ifBlank { kd }, winInput.ifBlank { winRate }, damageInput.ifBlank { damage })
-        saved = true
-    }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "已保存到首页" else "保存战绩") }
-
-    Spacer(Modifier.height(22.dp))
-    SectionTitle("灵敏度管理")
-    Text("iQOO 15 · 四指 · 开镜陀螺仪（开镜与不开镜同组，镜头灵敏度不变）", color = Muted, fontSize = 11.sp)
-    Spacer(Modifier.height(10.dp))
+private fun StatsScreen(prefs: SharedPreferences) = Page("灵敏度", "GYROSCOPE SENSITIVITY") {
+    InfoCard("我的灵敏度", "iQOO 15 · 四指 · 开镜陀螺仪",
+        "开镜与不开镜两组相同，镜头灵敏度不变。改完点保存，下次打开还是这组。")
+    Spacer(Modifier.height(16.dp))
     val sensLabels = listOf("红点", "2倍", "3倍", "4倍", "6倍", "8倍")
     val sensKeys = listOf("sens_red", "sens_2x", "sens_3x", "sens_4x", "sens_6x", "sens_8x")
     val sensDefaults = listOf("330", "300", "260", "230", "150", "90")
@@ -257,99 +230,79 @@ private fun StatsScreen(prefs: SharedPreferences, kd: String, winRate: String, d
     Button(onClick = {
         val editor = prefs.edit()
         sensKeys.forEachIndexed { i, key ->
-            editor.putString(key, sensValues[i].ifBlank { sensDefaults[i] })
+            val value = sensValues[i].ifBlank { sensDefaults[i] }
+            sensValues[i] = value
+            editor.putString(key, value)
         }
         editor.apply(); sensSaved = true
     }, modifier = Modifier.fillMaxWidth()) { Text(if (sensSaved) "灵敏度已保存" else "保存灵敏度") }
-
-    Spacer(Modifier.height(22.dp))
-    SectionTitle("成就进度")
-    var achDone by remember { mutableStateOf(prefs.getString("ach_done", "325") ?: "325") }
-    var achPoints by remember { mutableStateOf(prefs.getString("ach_points", "6710") ?: "6710") }
-    var achSaved by remember { mutableStateOf(false) }
-    val pointsNow = achPoints.toIntOrNull() ?: 0
-    val doneNow = achDone.toIntOrNull() ?: 0
-    val toNext = (7500 - pointsNow).coerceAtLeast(0)
-    InfoCard("成就 ${doneNow}/490", "$pointsNow 点",
-        if (toNext > 0) "距 7500 点奖励档还差 $toNext 点" else "已达到 7500 点奖励档")
     Spacer(Modifier.height(10.dp))
-    LinearProgressIndicator(progress = { (pointsNow / 7500f).coerceIn(0f, 1f) },
-        color = Purple, trackColor = Panel, modifier = Modifier.fillMaxWidth().height(8.dp))
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(achDone, { achDone = it; achSaved = false }, label = { Text("已完成成就数") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(achPoints, { achPoints = it; achSaved = false }, label = { Text("成就点数") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true, modifier = Modifier.weight(1f))
-    }
-    Spacer(Modifier.height(10.dp))
-    Button(onClick = {
-        prefs.edit().putString("ach_done", achDone.ifBlank { "325" })
-            .putString("ach_points", achPoints.ifBlank { "6710" }).apply()
-        achSaved = true
-    }, modifier = Modifier.fillMaxWidth()) { Text(if (achSaved) "成就进度已保存" else "保存成就进度") }
-
-    Spacer(Modifier.height(22.dp))
-    SectionTitle("抽奖计算器")
-    var fragments by remember { mutableStateOf(prefs.getString("calc_fragments", "") ?: "") }
-    val fragNow = fragments.toIntOrNull() ?: 0
-    OutlinedTextField(fragments, {
-        fragments = it; prefs.edit().putString("calc_fragments", it).apply()
-    }, label = { Text("现有碎片") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(8.dp))
-    Text("50 碎片 = 1 宝石：可换 ${fragNow / 50} 个宝石，剩 ${fragNow % 50} 碎片" +
-        (if (fragNow % 50 == 0) "" else "，再凑 ${50 - fragNow % 50} 碎片多换 1 个"),
-        color = Cyan, fontSize = 13.sp)
+    OutlinedButton(onClick = {
+        sensDefaults.forEachIndexed { i, value -> sensValues[i] = value }
+        sensSaved = false
+    }, modifier = Modifier.fillMaxWidth()) { Text("恢复默认 330 / 300 / 260 / 230 / 150 / 90") }
     Spacer(Modifier.height(14.dp))
-    var haveCoins by remember { mutableStateOf(prefs.getString("calc_have", "") ?: "") }
-    var targetCoins by remember { mutableStateOf(prefs.getString("calc_target", "400") ?: "400") }
-    var perTen by remember { mutableStateOf(prefs.getString("calc_per_ten", "") ?: "") }
-    var tenPrice by remember { mutableStateOf(prefs.getString("calc_ten_price", "540") ?: "540") }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(haveCoins, {
-            haveCoins = it; prefs.edit().putString("calc_have", it).apply()
-        }, label = { Text("现有兑换币") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(targetCoins, {
-            targetCoins = it; prefs.edit().putString("calc_target", it).apply()
-        }, label = { Text("目标兑换币") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true, modifier = Modifier.weight(1f))
-    }
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(perTen, {
-            perTen = it; prefs.edit().putString("calc_per_ten", it).apply()
-        }, label = { Text("每十连平均出币") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(tenPrice, {
-            tenPrice = it; prefs.edit().putString("calc_ten_price", it).apply()
-        }, label = { Text("十连 UC 价格") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true, modifier = Modifier.weight(1f))
-    }
-    Spacer(Modifier.height(10.dp))
-    val needCoins = ((targetCoins.toIntOrNull() ?: 0) - (haveCoins.toIntOrNull() ?: 0)).coerceAtLeast(0)
-    val perTenNow = perTen.toDoubleOrNull() ?: 0.0
-    val priceNow = tenPrice.toIntOrNull() ?: 0
-    if (needCoins == 0) {
-        Text("兑换币已够目标，不用再抽。", color = Cyan, fontSize = 13.sp)
-    } else if (perTenNow <= 0.0) {
-        Text("还差 $needCoins 币。填上你每十连平均出币数，就能估算还要抽多少。", color = Cyan, fontSize = 13.sp)
-    } else {
-        val tens = ceil(needCoins / perTenNow).toInt()
-        Text("还差 $needCoins 币，约需 $tens 个十连（${tens * 10} 抽），约 ${tens * priceNow} UC。",
-            color = Cyan, fontSize = 13.sp)
-    }
-    Spacer(Modifier.height(6.dp))
-    Text("期望估算，实际出币波动很大；重复物品折币、保底和活动赠送都会改变结果，抽之前先定好上限。",
+    Text("枪口往上飘就把对应倍镜调高，往下压过头就调低，每次改 10 到 20，进训练场扫一梭子再定。",
         color = Muted, fontSize = 11.sp)
+}
+
+@Composable
+private fun SkinsScreen() {
+    Header("SKINS LIBRARY")
+    val categories = listOf(
+        "全部" to "https://www.madtamizha.com/skins",
+        "枪械" to "https://www.madtamizha.com/skins/c/guns",
+        "衣服" to "https://www.madtamizha.com/skins/c/outfits",
+        "背包" to "https://www.madtamizha.com/skins/c/backpacks",
+        "载具" to "https://www.madtamizha.com/skins/c/vehicles"
+    )
+    var category by remember { mutableIntStateOf(4) }
+    var loading by remember { mutableStateOf(true) }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    BackHandler(enabled = webView?.canGoBack() == true) { webView?.goBack() }
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            categories.forEachIndexed { index, (name, _) ->
+                FilterChip(selected = category == index, onClick = { category = index },
+                    label = { Text(name) })
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("MadTamizha 皮肤库 · 共 16,279 件 · 联网加载，点皮肤看详情",
+            color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        if (loading) {
+            LinearProgressIndicator(color = Purple, trackColor = Panel,
+                modifier = Modifier.fillMaxWidth().height(4.dp))
+            Spacer(Modifier.height(8.dp))
+        }
+        key(category) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        setBackgroundColor(android.graphics.Color.rgb(9, 7, 17))
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView?, url: String?,
+                                favicon: android.graphics.Bitmap?) { loading = true }
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                loading = false
+                            }
+                        }
+                        webView = this
+                        loadUrl(categories[category].second)
+                    }
+                },
+                onRelease = { it.destroy() },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
@@ -631,7 +584,10 @@ private fun NewsScreen() = Page("资讯与版本", "GLOBAL GAME UPDATES") {
 
 @Composable
 private fun ProfileScreen() = Page("我的工作台", "PERSONAL WORKSPACE") {
-    InfoCard("期望 PUBG DATA", "版本 0.3.0", "全球多地区资料管理工具")
+    InfoCard("期望 PUBG DATA", "版本 0.4.0", "全球多地区资料管理工具")
+    Spacer(Modifier.height(10.dp))
+    InfoCard("0.4.0 更新", "数据页只留灵敏度 · 新增皮肤页",
+        "皮肤页直接接入 MadTamizha 皮肤库，枪械、衣服、背包、载具皮肤全在里面，联网实时更新。")
     Spacer(Modifier.height(10.dp))
     InfoCard("0.3.0 更新", "资料库补齐真实内容",
         "枪械 26 把可搜索筛选展开详情；地图 8 张、载具 9 种、装备百科结构化条目；首页工具直达对应板块；灵敏度六个陀螺仪数值可编辑保存；成就进度卡自动算距 7500 还差多少；抽奖计算器算碎片换宝石和兑换币预算；资讯页放官方入口。")
