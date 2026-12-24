@@ -1,0 +1,22 @@
+期望 PUBG DATA：手机云端编译 APK
+
+本项目已经加入 GitHub Actions 自动编译配置。无需 Windows 电脑，但需要 GitHub 账号，并通过手机浏览器/Termux 将项目源码上传到自己的 GitHub 仓库。
+
+简要流程：
+1. 在 GitHub 创建一个新仓库，建议设为 Private（私有）。
+2. 在安卓手机安装 Termux（建议从 F-Droid 获取），打开 Termux。
+3. 将本 ZIP 下载并解压到手机 Download 文件夹。
+4. 在 Termux 中安装 git：pkg update && pkg install git
+5. 进入解压后的 ExpectPUBGData 文件夹，执行：
+   git init
+   git add .
+   git commit -m "Initial Expect PUBG DATA app"
+   git branch -M main
+   git remote add origin https://github.com/你的用户名/你的仓库名.git
+   git push -u origin main
+   按提示完成 GitHub 登录/授权（不要把密码或 Token 发给任何人）。
+6. 在手机浏览器打开该 GitHub 仓库，进入 Actions，选择 Build Android APK，点击 Run workflow。
+7. 等待工作流完成，打开成功的运行记录，在 Artifacts 下载 ExpectPUBGData-debug-apk.zip。
+8. 解压得到 app-debug.apk，点击安装。若系统提示，允许浏览器/文件管理器安装未知来源应用。
+
+注意：这是 Debug 测试 APK，尚未签名为正式发布版本。当前数据为演示数据；真实战绩 API、在线资料更新、云同步尚未接入。不要在公开仓库提交密钥、密码或个人隐私。
