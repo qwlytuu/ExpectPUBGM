@@ -1,9 +1,7 @@
 package com.qiwang.pubgdata
 
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -247,16 +245,10 @@ private fun StatsScreen(prefs: SharedPreferences) = Page("灵敏度", "GYROSCOPE
 }
 
 @Composable
-private fun SkinsScreen() {
-    Header("SKINS LIBRARY")
-    val categories = listOf(
-        "全部" to "https://www.madtamizha.com/skins",
-        "枪械" to "https://www.madtamizha.com/skins/c/guns",
-        "衣服" to "https://www.madtamizha.com/skins/c/outfits",
-        "背包" to "https://www.madtamizha.com/skins/c/backpacks",
-        "载具" to "https://www.madtamizha.com/skins/c/vehicles"
-    )
-    var category by remember { mutableIntStateOf(4) }
+private fun WebLibraryScreen(header: String, categories: List<Pair<String, String>>,
+    defaultCategory: Int, note: String) {
+    Header(header)
+    var category by remember { mutableIntStateOf(defaultCategory) }
     var loading by remember { mutableStateOf(true) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     BackHandler(enabled = webView?.canGoBack() == true) { webView?.goBack() }
@@ -269,8 +261,7 @@ private fun SkinsScreen() {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("MadTamizha 皮肤库 · 共 16,279 件 · 联网加载，点皮肤看详情",
-            color = Muted, fontSize = 11.sp)
+        Text(note, color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         if (loading) {
             LinearProgressIndicator(color = Purple, trackColor = Panel,
@@ -304,6 +295,32 @@ private fun SkinsScreen() {
         Spacer(Modifier.height(8.dp))
     }
 }
+
+@Composable
+private fun SkinsScreen() = WebLibraryScreen(
+    header = "SKINS LIBRARY",
+    categories = listOf(
+        "全部" to "https://www.madtamizha.com/skins",
+        "枪械" to "https://www.madtamizha.com/skins/c/guns",
+        "衣服" to "https://www.madtamizha.com/skins/c/outfits",
+        "背包" to "https://www.madtamizha.com/skins/c/backpacks",
+        "载具" to "https://www.madtamizha.com/skins/c/vehicles"
+    ),
+    defaultCategory = 4,
+    note = "MadTamizha 皮肤库 · 共 16,279 件 · 联网加载，点皮肤看详情"
+)
+
+@Composable
+private fun NewsScreen() = WebLibraryScreen(
+    header = "GLOBAL GAME UPDATES",
+    categories = listOf(
+        "官方公告" to "https://www.pubgmobile.com/news.shtml",
+        "官网首页" to "https://www.pubgmobile.com/",
+        "官方赛事" to "https://esports.pubgmobile.com/"
+    ),
+    defaultCategory = 0,
+    note = "PUBG Mobile 官方公告 · 联网加载，点标题看全文；日韩服时间以游戏内为准"
+)
 
 @Composable
 private fun SectionTitle(title: String) {
@@ -554,37 +571,11 @@ private fun ExpandableCard(title: String, badge: String, subtitle: String,
 }
 
 @Composable
-private fun NewsScreen() = Page("资讯与版本", "GLOBAL GAME UPDATES") {
-    val context = LocalContext.current
-    Text("实时公告请看官方渠道，这里放直达入口，不展示未经核实的消息。",
-        color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(14.dp))
-    val links = listOf(
-        Triple("PUBG Mobile 官网", "版本公告与活动信息", "https://www.pubgmobile.com/"),
-        Triple("官方 YouTube", "版本预告与活动视频", "https://www.youtube.com/@PUBGMOBILE"),
-        Triple("官方 X", "更新与维护通知", "https://x.com/PUBGMOBILE")
-    )
-    links.forEach { (title, desc, url) ->
-        OutlinedButton(onClick = {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (e: Exception) {
-                // 没有可用浏览器时不崩溃
-            }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("$title · $desc")
-        }
-        Spacer(Modifier.height(10.dp))
-    }
-    Spacer(Modifier.height(6.dp))
-    InfoCard("版本提醒", "日韩服更新节奏与全球服可能不同", "活动与皮肤上线时间以游戏内公告为准，爆料先看来源可信度再决定要不要留 UC。")
-}
-
-@Composable
 private fun ProfileScreen() = Page("我的工作台", "PERSONAL WORKSPACE") {
-    InfoCard("期望 PUBG DATA", "版本 0.4.0", "全球多地区资料管理工具")
+    InfoCard("期望 PUBG DATA", "版本 0.5.0", "全球多地区资料管理工具")
+    Spacer(Modifier.height(10.dp))
+    InfoCard("0.5.0 更新", "资讯页直接显示官方公告",
+        "资讯页不再跳转浏览器，和皮肤页一样在页面内直接显示 PUBG Mobile 官方公告，可切换官网首页和官方赛事。")
     Spacer(Modifier.height(10.dp))
     InfoCard("0.4.0 更新", "数据页只留灵敏度 · 新增皮肤页",
         "皮肤页直接接入 MadTamizha 皮肤库，枪械、衣服、背包、载具皮肤全在里面，联网实时更新。")
