@@ -1,5 +1,6 @@
 package com.qiwang.pubgdata
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -19,7 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -45,8 +51,14 @@ private fun ExpectApp() {
         Tab("数据库", Icons.Default.Storage), Tab("资讯", Icons.Default.Feed), Tab("我的", Icons.Default.Person)
     )
     var selected by remember { mutableIntStateOf(0) }
-    var region by remember { mutableStateOf("全球版本") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("expect_data", Context.MODE_PRIVATE) }
+    var region by remember { mutableStateOf(prefs.getString("region", "KR / JP") ?: "KR / JP") }
+    var kd by remember { mutableStateOf(prefs.getString("kd", "3.72") ?: "3.72") }
+    var winRate by remember { mutableStateOf(prefs.getString("win_rate", "56.8") ?: "56.8") }
+    var damage by remember { mutableStateOf(prefs.getString("damage", "892") ?: "892") }
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Bg, surface = Panel)) {
+      CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = FontFamily.SansSerif)) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = Color(0xFF100D1B), contentColor = Purple) {
                 tabs.forEachIndexed { index, tab ->
@@ -60,14 +72,20 @@ private fun ExpectApp() {
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).background(Bg)) {
                 when (selected) {
-                    0 -> HomeScreen(region, { region = it })
-                    1 -> StatsScreen()
+                    0 -> HomeScreen(region, { region = it; prefs.edit().putString("region", it).apply() },
+                        kd, winRate, damage) { selected = it }
+                    1 -> StatsScreen(kd, winRate, damage) { k, w, d ->
+                        kd = k; winRate = w; damage = d
+                        prefs.edit().putString("kd", k).putString("win_rate", w)
+                            .putString("damage", d).apply()
+                    }
                     2 -> DatabaseScreen()
                     3 -> NewsScreen()
                     else -> ProfileScreen()
                 }
             }
         }
+      }
     }
 }
 
@@ -83,16 +101,17 @@ private fun Header(subtitle: String) {
 }
 
 @Composable
-private fun HomeScreen(region: String, onRegion: (String) -> Unit) {
+private fun HomeScreen(region: String, onRegion: (String) -> Unit, kd: String,
+    winRate: String, damage: String, onNavigate: (Int) -> Unit) {
     Header("GLOBAL INTELLIGENCE")
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38205A), Color(0xFF171326), Color(0xFF102A3B))), RoundedCornerShape(22.dp)).padding(18.dp)) {
+        Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38205A), Color(0xFF171326), Color(0xFF102A3B))), RoundedCornerShape(22.dp)).padding(16.dp)) {
             Column {
                 Text("BATTLEGROUND INTELLIGENCE", color = Cyan, fontSize = 10.sp, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(8.dp))
-                Text("掌控战场数据", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Text("掌控战场数据", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
                 Text("让每一次战斗，都有数据依据。", color = Muted, fontSize = 13.sp)
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(12.dp))
                 RegionPicker(region, onRegion)
             }
         }
@@ -100,19 +119,20 @@ private fun HomeScreen(region: String, onRegion: (String) -> Unit) {
         Text("数据驾驶舱", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("KD", "3.72", "+0.18 本赛季", Modifier.weight(1f))
-            MetricCard("胜率", "56.8%", "个人记录示例", Modifier.weight(1f))
-            MetricCard("场均伤害", "892", "本地演示数据", Modifier.weight(1f))
+            MetricCard("KD", kd, "本赛季", Modifier.weight(1f))
+            MetricCard("胜率", "$winRate%", "个人记录", Modifier.weight(1f))
+            MetricCard("场均伤害", damage, "手动记录", Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Text("战术工具箱", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        val tools = listOf("枪械数据库" to Icons.Default.GpsFixed, "地图攻略" to Icons.Default.Map,
-            "灵敏度管理" to Icons.Default.Tune, "载具资料" to Icons.Default.DirectionsCar,
-            "装备百科" to Icons.Default.Shield, "赛季档案" to Icons.Default.EmojiEvents)
+        val tools = listOf(
+            Triple("枪械数据库", Icons.Default.GpsFixed, 2), Triple("地图攻略", Icons.Default.Map, 2),
+            Triple("灵敏度管理", Icons.Default.Tune, 1), Triple("载具资料", Icons.Default.DirectionsCar, 2),
+            Triple("装备百科", Icons.Default.Shield, 2), Triple("赛季档案", Icons.Default.EmojiEvents, 1))
         tools.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (name, icon) -> ToolCard(name, icon, Modifier.weight(1f)) }
+                row.forEach { (name, icon, tab) -> ToolCard(name, icon, Modifier.weight(1f)) { onNavigate(tab) } }
                 if (row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(10.dp))
@@ -150,8 +170,8 @@ private fun MetricCard(label: String, value: String, hint: String, modifier: Mod
 }
 
 @Composable
-private fun ToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    Column(modifier.height(94.dp).background(Panel, RoundedCornerShape(16.dp)).clickable { }.padding(12.dp),
+private fun ToolCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.height(94.dp).background(Panel, RoundedCornerShape(16.dp)).clickable { onClick() }.padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(icon, null, tint = Purple, modifier = Modifier.size(26.dp)); Spacer(Modifier.height(8.dp))
         Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -178,11 +198,35 @@ private fun Page(title: String, subtitle: String, content: @Composable ColumnSco
 }
 
 @Composable
-private fun StatsScreen() = Page("玩家数据中心", "PLAYER ANALYTICS") {
-    InfoCard("赛季概览", "KD 3.72     胜率 56.8%", "当前展示为本地示例；可手动录入真实战绩。")
+private fun StatsScreen(kd: String, winRate: String, damage: String,
+    onSave: (String, String, String) -> Unit) = Page("玩家数据中心", "PLAYER ANALYTICS") {
+    var kdInput by remember(kd) { mutableStateOf(kd) }
+    var winInput by remember(winRate) { mutableStateOf(winRate) }
+    var damageInput by remember(damage) { mutableStateOf(damage) }
+    var saved by remember { mutableStateOf(false) }
+    InfoCard("赛季概览", "KD $kd     胜率 $winRate%", "在下方录入你的真实战绩，保存后同步到首页驾驶舱。")
+    Spacer(Modifier.height(14.dp))
+    OutlinedTextField(kdInput, { kdInput = it; saved = false }, label = { Text("KD") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(winInput, { winInput = it; saved = false }, label = { Text("胜率 %") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(damageInput, { damageInput = it; saved = false }, label = { Text("场均伤害") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(12.dp))
-    listOf("总场次" to "248", "胜利场次" to "41", "场均伤害" to "892", "爆头率" to "18.6%").forEach { (a,b) -> DataRow(a,b) }
-    Spacer(Modifier.height(12.dp)); Text("后续可扩展：战绩导入、趋势图、赛季对比与队友数据。", color = Muted, fontSize = 12.sp)
+    Button(onClick = {
+        onSave(kdInput.ifBlank { kd }, winInput.ifBlank { winRate }, damageInput.ifBlank { damage })
+        saved = true
+    }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "已保存到首页" else "保存战绩") }
+    Spacer(Modifier.height(16.dp))
+    InfoCard("我的灵敏度", "iQOO 15 · 四指 · 开镜陀螺仪",
+        "红点 330 · 2倍 300 · 3倍 260 · 4倍 230 · 6倍 150 · 8倍 90（开镜与不开镜同组，镜头灵敏度不变）")
+    Spacer(Modifier.height(12.dp))
+    Text("后续可扩展：战绩导入、趋势图、赛季对比与队友数据。", color = Muted, fontSize = 12.sp)
 }
 
 @Composable
@@ -202,7 +246,9 @@ private fun NewsScreen() = Page("资讯与版本", "GLOBAL GAME UPDATES") {
 
 @Composable
 private fun ProfileScreen() = Page("我的工作台", "PERSONAL WORKSPACE") {
-    InfoCard("期望 PUBG DATA", "版本 0.1.0 · MVP", "全球多地区资料管理工具")
+    InfoCard("期望 PUBG DATA", "版本 0.2.0", "全球多地区资料管理工具")
+    Spacer(Modifier.height(10.dp))
+    InfoCard("0.2.0 更新", "工具可跳转 · 战绩可录入保存", "默认版本改为 KR / JP 并记住选择；首页驾驶舱显示你保存的战绩；数据页加入你的陀螺仪灵敏度。")
     Spacer(Modifier.height(10.dp))
     listOf("语言设置" to "简体中文（多语言框架待接入）", "数据备份" to "本地优先 · 云同步待配置", "关于我们" to "独立第三方工具，非官方应用").forEach { (a,b) -> DataRow(a,b) }
 }
